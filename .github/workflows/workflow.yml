@@ -20,11 +20,12 @@ permissions: write-all
 env:
   REF_SHA: ${{ github.event.pull_request.head.sha || github.ref }}
   BOARD_MATRIX_FILE: "boards.matrix.json"
+  ZEPHYR_TOOLCHAIN_VARIANT: zephyr
 
 jobs:
 
   setup:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - name: 🧰 Cache + Install Apt Dependencies
         id: cache-packages
@@ -679,14 +680,8 @@ jobs:
           cd zephyr-workspace
           
           shopt -s nocasematch
-          if [[ "$boardname" == *stacked* ]]; then
-            sed -i '/^[[:space:]]*#define[[:space:]]*DFU_EXISTS[[:space:]]*CONFIG_BUILD_OUTPUT_UF2[[:space:]]*||[[:space:]]*CONFIG_BOARD_HAS_NRF5_BOOTLOADER/i #include <zephyr/drivers/gpio.h>\n#define ZEPHYR_USER_NODE DT_PATH(zephyr_user)\n#if DT_NODE_HAS_PROP(ZEPHYR_USER_NODE, pwr_gpios)\nstatic const struct gpio_dt_spec pwr = GPIO_DT_SPEC_GET(ZEPHYR_USER_NODE, pwr_gpios);\n#endif\n#if DT_NODE_HAS_PROP(ZEPHYR_USER_NODE, gnd_gpios)\nstatic const struct gpio_dt_spec gnd = GPIO_DT_SPEC_GET(ZEPHYR_USER_NODE, gnd_gpios);\n#endif' SlimeVR-Tracker-nRF/src/main.c
-            sed -i '/^[[:space:]]*#ifdef[[:space:]]*NRF_RESET/i #if DT_NODE_HAS_PROP(ZEPHYR_USER_NODE, pwr_gpios)\n    gpio_pin_configure_dt(&pwr, GPIO_OUTPUT_ACTIVE);\n    gpio_pin_set_dt(&pwr, 1);\n#endif\n#if DT_NODE_HAS_PROP(ZEPHYR_USER_NODE, gnd_gpios)\n    gpio_pin_configure_dt(&gnd, GPIO_OUTPUT_ACTIVE);\n    gpio_pin_set_dt(&gnd, 0);\n#endif' SlimeVR-Tracker-nRF/src/main.c
-            cp -rT custom/stacked SlimeVR-Tracker-nRF
-          elif [[ "$boardname" == "promicro_uf2/nrf52840/bao" ]]; then
+          if [[ "$boardname" == "promicro_uf2/nrf52840/bao" ]]; then
             cp -rT custom/bao SlimeVR-Tracker-nRF
-          elif [[ "$boardname" == *promicro* && "$boardname" != *stacked* && "$type" == "tracker" ]]; then
-            sed -i '/^[[:space:]]*nrf_gpio_cfg(NRF_GPIO_PIN_MAP(0, 13)/ s/NRF_GPIO_PIN_PULLDOWN/NRF_GPIO_PIN_PULLUP/' SlimeVR-Tracker-nRF/boards/nordic/promicro_uf2/board.c
           fi
           shopt -u nocasematch
 
@@ -694,19 +689,6 @@ jobs:
         id: build-firmware
         run: |
           cd zephyr-workspace
-
-          export ZEPHYR_TOOLCHAIN_VARIANT=zephyr
-          export ZEPHYR_SDK_INSTALL_DIR="$HOME/zephyr-sdk"
-
-          echo "===== Build Environment ====="
-          cmake --version
-          python3 --version
-          west --version
-
-          echo "===== Zephyr Toolchain ====="
-          echo "ZEPHYR_TOOLCHAIN_VARIANT=$ZEPHYR_TOOLCHAIN_VARIANT"
-          echo "ZEPHYR_SDK_INSTALL_DIR=$ZEPHYR_SDK_INSTALL_DIR"
-          echo "============================="
 
           sed -i "/printk(FW_STRING);/a printk(\"Repo: $(echo '${{ matrix.boards.repository_url }}' | sed -E 's#https://github.com/##;s#\.git$##')@${{ matrix.boards.repository_revision }} | SDK: ${{ matrix.boards.sdk_revision }}\\\\n\"); printk(\"Build from ${{ github.repository }}\\\\n\");" SlimeVR-Tracker-nRF/src/console.c
           sudo rm -rf SlimeVR-Tracker-nRF/build
